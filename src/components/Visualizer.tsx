@@ -16,7 +16,7 @@ const FREE_DOWNLOAD_WIDTH = 800;
 const HD_MAX_WIDTH = 2400;
 const WATERMARK_TEXT = 'Stone Supplies · simulación';
 
-/* ───────────── MAPEO Y COINCIDENCIA DE TEXTURAS ───────────── */
+/* ───────────── MAPEO Y COINCIDENCIA DE TEXTURAS ROBUSTO ───────────── */
 const TEXTURES: Record<string, string> = {
   blanca: '/textures/blanca-cristal.jpg',
   marmol: '/textures/marmol-blanco.jpg',
@@ -27,18 +27,25 @@ const TEXTURES: Record<string, string> = {
 };
 
 function textureFor(p: Product): string {
+  // 1. Si el producto trae asignada una textura explícita, esa manda
   const explicit = (p as Product & { texture?: string }).texture;
   if (explicit) return explicit;
   
-  const key = `${p.id} ${p.name}`.toLowerCase();
-  
-  // Coincidencias exactas para los nuevos materiales
-  if (/marmol|mármol/.test(key)) return TEXTURES.marmol || p.image;
-  if (/ocre/.test(key)) return TEXTURES.ocre || p.image;
-  if (/blanc|crystal|cristal/.test(key)) return TEXTURES.blanca || p.image;
-  if (/canto|rodado|rio|río/.test(key)) return TEXTURES.canto || p.image;
-  if (/arto/.test(key)) return TEXTURES.arto || p.image;
+  // 2. Limpieza y normalización de texto (elimina tildes y caracteres especiales)
+  const normalizedKey = `${p.id} ${p.name}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
+  // 3. Coincidencias flexibles para TODOS los productos del catálogo
+  if (/marmol/.test(normalizedKey)) return TEXTURES.marmol || p.image;
+  if (/ocre/.test(normalizedKey)) return TEXTURES.ocre || p.image;
+  if (/blanc|crystal|cristal/.test(normalizedKey)) return TEXTURES.blanca || p.image;
+  if (/canto|rodado|rio/.test(normalizedKey)) return TEXTURES.canto || p.image;
+  if (/arto/.test(normalizedKey)) return TEXTURES.arto || p.image;
+  if (/original/.test(normalizedKey)) return TEXTURES.original || p.image;
+
+  // 4. Para cualquier otro producto (multicolor, plana negra, bola, triturados, etc.), usa su imagen propia
   return p.image;
 }
 
@@ -70,6 +77,7 @@ function createSeamlessTexture(img: HTMLImageElement, size: number = 512): HTMLC
   const imgData = tctx.getImageData(0, 0, temp.width, temp.height);
   const d = imgData.data;
 
+  // Filtro de remoción de fondo blanco
   let hasWhiteBackground = false;
   for (let i = 0; i < d.length; i += 16) {
     if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) {
@@ -89,9 +97,11 @@ function createSeamlessTexture(img: HTMLImageElement, size: number = 512): HTMLC
     tctx.putImageData(imgData, 0, 0);
   }
 
+  // Base neutral
   ctx.fillStyle = '#52525b';
   ctx.fillRect(0, 0, size, size);
 
+  // Síntesis de textura continua (Texture Bombing)
   const tileSize = size / 2.5;
   const step = tileSize * 0.45;
 
@@ -179,7 +189,7 @@ export function renderMultiZoneDesign(
 
   ctx.drawImage(photo, 0, 0, w, h);
 
-  // Dibujar cada zona
+  // Dibujar cada zona con su respectiva textura
   zones.forEach((zone) => {
     if (zone.pts.length < 3) return;
     const absPts = zone.pts.map(p => ({ x: p.x * w, y: p.y * h }));
@@ -254,7 +264,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({
   onSelectProductForCalculator
 }) => {
   const [activeSceneId, setActiveSceneId] = useState<string>('patio-zen');
-  const [selectedPrimaryStoneId, setSelectedPrimaryStoneId] = useState<string>('piedra-blanca-crystal');
+  const [selectedPrimaryStoneId, setSelectedPrimaryStoneId] = useState<string>(products[0]?.id || 'piedra-blanca-crystal');
   const [lightingMode, setLightingMode] = useState<'day' | 'evening'>('day');
 
   const [mode, setMode] = useState<'scene' | 'photo'>('scene');
@@ -280,7 +290,7 @@ export const Visualizer: React.FC<VisualizerProps> = ({
 
   const ready = hasPhoto && zones.some(z => z.pts.length >= 3);
 
-  // Pre-cargar y procesar texturas para TODOS los productos automáticamente
+  // Pre-cargar y sintetizar texturas para la totalidad de productos suministrados
   useEffect(() => {
     products.forEach((prod) => {
       const im = new Image();
@@ -289,11 +299,20 @@ export const Visualizer: React.FC<VisualizerProps> = ({
         const tex = createSeamlessTexture(im);
         setTexturesMap(prev => ({ ...prev, [prod.id]: tex }));
       };
+      im.onerror = () => {
+        // Fallback por si falla la carga con CORS
+        const imFallback = new Image();
+        imFallback.onload = () => {
+          const tex = createSeamlessTexture(imFallback);
+          setTexturesMap(prev => ({ ...prev, [prod.id]: tex }));
+        };
+        imFallback.src = prod.image;
+      };
       im.src = textureFor(prod);
     });
   }, [products]);
 
-  // Redibujar vista previa en pantalla
+  // Redibujar la previsualización en pantalla
   useEffect(() => {
     if (mode !== 'photo' || !hasPhoto || !canvasRef.current || !photoRef.current) return;
     renderMultiZoneDesign(canvasRef.current, photoRef.current, zones, {
