@@ -175,7 +175,7 @@ export const PRODUCTS: Product[] = [
     presentations: ['bulto_40kg', 'm3_granel', 'tonelada'],
     estimatedPriceCOP: 120000,
     priceUnitLabel: 'tonelada a granel',
-    image: new URL('../assets/images/trituradocantera.png', import.meta.url).href,
+    image: new URL('../assets/images/rajonmuestra.png', import.meta.url).href,
     featured: false,
     colors: ['#475569', '#334155'],
     applications: ['Parqueaderos', 'Vías de Acceso', 'Sub-bases', 'Drenajes'],
