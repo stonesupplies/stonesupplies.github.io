@@ -162,8 +162,8 @@ export const PRODUCTS: Product[] = [
     textureType: 'river',
   },
   {
-    id: 'triturado-piedra-gris',
-    name: 'Triturados de Cantera y Bases',
+    id: 'triturado-Rajon',
+    name: 'Piedra Rajon y Sub Bases',
     category: 'triturados',
     categoryLabel: 'Triturados y Bases',
     shortDescription: 'Agregado angular resistente para compactación, sub-bases de adoquín y parqueaderos.',
